@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rupee Desk · P2P & Swap</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 system-ui,sans-serif;color:#192922;background:#f3f5ef;--green:#164c37;--muted:#526359;--line:#dce3d9}
+body{margin:0}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.shell{width:min(1080px,calc(100% - 36px));margin:auto}
+.bar{display:flex;justify-content:space-between;align-items:center;min-height:66px;gap:16px}
+.brand{font-weight:800;letter-spacing:-.04em;font-size:1.25rem}
+.mark{display:inline-grid;place-items:center;background:var(--green);color:white;width:32px;height:32px;border-radius:10px;margin-right:8px}
+.badge{font-size:.78rem;border:1px solid var(--line);border-radius:20px;padding:4px 10px}
+.hero{background:#123728;color:white;margin:24px 0;border-radius:24px;padding:clamp(22px,5vw,58px);background-image:radial-gradient(ellipse at 93% 6%,#356c4c,transparent 65%)}
+h1{font-size:clamp(2.35rem,6vw,4.6rem);letter-spacing:-.075em;line-height:1;margin:0 0 14px}
+h2{margin:0 0 16px;letter-spacing:-.04em}
+.hero p{margin:0;color:#d5eadc}
+nav,.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+button,input,select{font:inherit}
+button,select,input{border:1px solid var(--line);border-radius:10px;padding:9px 13px;background:white;color:inherit}
+button{cursor:pointer;font-weight:650}
+button[aria-pressed=true],.primary{background:var(--green);color:white;border-color:var(--green)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #478661;outline-offset:2px}
+.panel,.offer{border:1px solid var(--line);border-radius:16px;background:white;padding:20px}
+.offer{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;align-items:center;gap:12px;margin-bottom:9px}
+small,.muted{color:var(--muted)}
+small,strong{display:block}
+form{display:grid;gap:12px;max-width:480px}
+form label{display:grid;gap:4px}
+output{display:block;background:#edf5ed;padding:12px;border-radius:8px}
+[hidden]{display:none!important}
+footer{padding:24px 0;color:var(--muted);font-size:.9rem}
+dialog{border:1px solid var(--line);border-radius:16px;max-width:min(450px,calc(100% - 28px));padding:24px}
+dialog::backdrop{background:#14281fb3}
+@media(max-width:650px){.offer{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><div class="shell bar"><div class="brand"><span class="mark" aria-hidden="true">₹</span>Rupee Desk</div><span class="badge">India · INR · Demo</span></div></header>
+<main class="shell">
+<section class="hero"><h1>Crypto, in rupees.</h1><p>Compare P2P offers and preview coin and network swaps.</p></section>
+<nav aria-label="Workspace">
+<button data-view="market" aria-pressed="true">P2P market</button>
+<button data-view="swap" aria-pressed="false">Swap</button>
+<button data-view="listed" aria-pressed="false">List an offer</button>
+<button data-view="privacy" aria-pressed="false">Privacy</button>
+</nav>
+<section id="market">
+<h2>INR marketplace</h2>
+<div class="controls">
+<button data-side="Buy" aria-pressed="true">Buy crypto</button>
+<button data-side="Sell" aria-pressed="false">Sell crypto</button>
+<label>Asset <select id="asset"><option>BTC</option><option>ETH</option><option>USDC</option></select></label>
+<label>Amount in INR <input id="filter" type="number" min="0" placeholder="Any amount"></label>
+</div>
+<div id="offers" aria-live="polite"></div>
+</section>
+<section class="panel" id="swap" hidden>
+<h2>Swap preview</h2>
+<form id="swap-form">
+<label>Mode<select id="mode"><option value="coin">Coin swap</option><option value="network">Network swap</option></select></label>
+<label>Amount<input id="quantity" type="number" min="0.00000001" step="any" value="1" required></label>
+<label>From<select id="source"></select></label>
+<label>To<select id="destination"></select></label>
+<button class="primary">Preview quote</button>
+<output id="quote" aria-live="polite" hidden></output>
+</form>
+</section>
+<section class="panel" id="listed" hidden>
+<h2>List a demo offer</h2>
+<form id="listing">
+<label>Offer side<select name="side"><option value="Buy">Sell crypto to buyers</option><option value="Sell">Buy crypto from sellers</option></select></label>
+<label>Asset<select name="asset"><option>BTC</option><option>ETH</option><option>USDC</option></select></label>
+<label>Rate in INR per coin<input name="rate" type="number" min="0.01" step="0.01" required></label>
+<label>Minimum trade in INR<input name="min" type="number" min="1" required></label>
+<label>Maximum trade in INR<input name="max" type="number" min="1" required></label>
+<button class="primary">Add demo offer</button>
+</form>
+</section>
+<section class="panel" id="privacy" hidden>
+<h2>Privacy and trade visibility</h2>
+<p>Offers display a provider name, verification status, trade limits and a quoted rate. Demo listings use the label “Your demo listing” and stay in this page until you reload.</p>
+<p>This demo uses sample prices. It collects no identity, location, payment details, or wallet credentials. Live trading would require a separate provider and verification workflow.</p>
+</section>
+<footer>Fictional quotes and providers. This demo cannot move money or crypto.</footer>
+</main>
+<dialog id="details"><h2>Offer details</h2><p id="detail"></p><form method="dialog"><button>Close</button></form></dialog>
+<script>
+const byId = id => document.getElementById(id);
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+const assets = { BTC: 8150000, ETH: 275000, USDC: 87.2 };
+const providers = ['Konkan Digital', 'Deccan Markets', 'Narmada Assets'];
+const inventory = Object.entries(assets).flatMap(([asset, rate]) =>
+  ['Buy', 'Sell'].flatMap(side => providers.map((name, index) => ({
+    asset, side, name, rate: rate * (1 + (side === 'Buy' ? 1 : -1) * (index + 1) / 100),
+    min: 1000 + index * 2000, max: 25000 + index * 25000, verified: true
+  })))
+);
+let side = 'Buy';
+
+function openView(view) {
+  for (const button of document.querySelectorAll('[data-view]')) {
+    const selected = button.dataset.view === view;
+    button.setAttribute('aria-pressed', selected);
+    byId(button.dataset.view).hidden = !selected;
+  }
+}
+
+function renderOffers() {
+  for (const button of document.querySelectorAll('[data-side]')) {
+    button.setAttribute('aria-pressed', button.dataset.side === side);
+  }
+  const amount = Number(byId('filter').value);
+  const matches = inventory.filter(offer =>
+    offer.side === side && offer.asset === byId('asset').value &&
+    (!amount || (amount >= offer.min && amount <= offer.max))
+  ).sort((first, second) => (first.rate - second.rate) * (side === 'Buy' ? 1 : -1));
+  const list = byId('offers');
+  list.replaceChildren();
+  if (!matches.length) list.textContent = 'No offers match this asset and amount.';
+  for (const offer of matches) {
+    const row = document.createElement('article');
+    row.className = 'offer';
+    const facts = [
+      [offer.name, offer.verified ? 'Verified · fictional provider' : 'Unverified · demo listing'],
+      [inr.format(offer.rate), 'Per ' + offer.asset],
+      [inr.format(offer.min) + ' – ' + inr.format(offer.max), 'Trade limits']
+    ];
+    for (const [value, label] of facts) {
+      const cell = document.createElement('div');
+      const heading = document.createElement('strong');
+      const note = document.createElement('small');
+      heading.textContent = value;
+      note.textContent = label;
+      cell.append(heading, note);
+      row.append(cell);
+    }
+    const button = document.createElement('button');
+    button.textContent = 'View offer';
+    button.addEventListener('click', () => {
+      const estimate = amount ? ' Estimated ' + (amount / offer.rate).toFixed(8) + ' ' + offer.asset + ' for ' + inr.format(amount) + '.' : '';
+      byId('detail').textContent = side + ' ' + offer.asset + ' at ' + inr.format(offer.rate) + ' per coin with ' + offer.name + '.' + estimate + ' Demo offer only.';
+      byId('details').showModal();
+    });
+    row.append(button);
+    list.append(row);
+  }
+}
+
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => openView(button.dataset.view)));
+document.querySelectorAll('[data-side]').forEach(button => button.addEventListener('click', () => {
+  side = button.dataset.side;
+  renderOffers();
+}));
+byId('asset').addEventListener('change', renderOffers);
+byId('filter').addEventListener('input', renderOffers);
+
+byId('listing').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const min = Number(data.get('min'));
+  const max = Number(data.get('max'));
+  if (max < min) {
+    form.elements.max.setCustomValidity('Enter a maximum at least as large as the minimum.');
+    form.elements.max.reportValidity();
+    return;
+  }
+  side = data.get('side');
+  const asset = data.get('asset');
+  inventory.push({ side, asset, name: 'Your demo listing', rate: Number(data.get('rate')), min, max, verified: false });
+  byId('asset').value = asset;
+  byId('filter').value = '';
+  form.reset();
+  renderOffers();
+  openView('market');
+});
+byId('listing').addEventListener('input', () => byId('listing').elements.max.setCustomValidity(''));
+
+function updateRoute() {
+  const network = byId('mode').value === 'network';
+  const choices = network ? ['USDC · Ethereum', 'USDC · Polygon', 'USDC · Base'] : Object.keys(assets);
+  byId('source').replaceChildren(...choices.map(choice => new Option(choice)));
+  updateDestination();
+}
+function updateDestination() {
+  const previous = byId('destination').value;
+  const available = Array.from(byId('source').options, option => option.value)
+    .filter(choice => choice !== byId('source').value);
+  byId('destination').replaceChildren(...available.map(choice => new Option(choice)));
+  if (available.includes(previous)) byId('destination').value = previous;
+  byId('quote').hidden = true;
+}
+byId('mode').addEventListener('change', updateRoute);
+byId('source').addEventListener('change', updateDestination);
+byId('swap-form').addEventListener('input', () => byId('quote').hidden = true);
+byId('swap-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const source = byId('source').value.split(' ')[0];
+  const destination = byId('destination').value.split(' ')[0];
+  const quantity = Number(byId('quantity').value);
+  const fee = quantity * 0.003;
+  const received = (quantity - fee) * assets[source] / assets[destination];
+  byId('quote').textContent = 'Estimated receipt: ' + received.toFixed(8) + ' ' + byId('destination').value + '. Demo fee: ' + fee.toFixed(8) + ' ' + source + ' (0.30%).';
+  byId('quote').hidden = false;
+});
+updateRoute();
+renderOffers();
+</script>
+</body>
+</html>
